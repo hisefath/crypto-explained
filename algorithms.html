@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A tour of encryption algorithms: Caesar to lattices</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.grid4{display:grid;grid-template-columns:repeat(4,46px);gap:4px;font:12px var(--mono)}
+.grid4 div{height:34px;display:grid;place-items:center;border-radius:5px;color:#0c1110;transition:background .4s}
+.grid4 div.chg{outline:2px solid var(--text)}
+.aes{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+.bars{display:flex;align-items:flex-end;gap:2px;height:90px}
+.bars div{flex:1;background:var(--blue);border-radius:2px 2px 0 0;position:relative;min-width:6px}
+.bars span{position:absolute;bottom:-16px;left:0;right:0;text-align:center;font:9px var(--mono);color:var(--muted)}
+.hex{font:12px/1.8 var(--mono);word-break:break-all}.hex .d{color:var(--red);background:#2a1715}
+.tbl{font:12px/1.5 var(--mono);border-collapse:collapse}.tbl td{padding:1px 6px;text-align:right}
+.tbl td.b{color:var(--blue);border-left:1px solid var(--line)}.tbl td.e{color:var(--red)}
+label{font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<div class="eyebrow"><a href="index.html" style="text-decoration:none">← How encryption works</a> · part 2</div>
+<h1>A tour of the algorithms<span>.</span></h1>
+<p class="lead">Each one exists because the one before it broke, or because a new threat arrived. Every demo here runs the real maths in your browser, at toy sizes you can follow by eye.</p>
+<nav class="toc">
+  <a href="#classical">1 · Caesar &amp; Vigenère</a><a href="#aes">2 · AES</a><a href="#hash">3 · Hashes</a><a href="#rsa">4 · RSA</a>
+  <a href="#lattice">5 · Lattices</a><a href="#lwe">6 · Learning with errors</a><a href="#mlkem">7 · ML-KEM</a><a href="#compare">8 · Cheat sheet</a>
+</nav>
+
+<!-- 1 CLASSICAL -->
+<section id="classical">
+  <div class="eyebrow">Chapter 1 · ~50 BC to 1900s</div>
+  <h2>Caesar and Vigenère: why hiding letters isn't enough</h2>
+  <p><b>Caesar</b> shifts every letter by the same amount: with key 3, A→D. There are only 25 keys, so you just try them all. <b>Vigenère</b> uses a keyword, shifting each letter by a different amount, which hid it for 300 years. Both leak the same thing: <b>language has patterns</b> (E is the most common English letter), and a cipher that maps letters one-to-one keeps them.</p>
+  <div class="stage">
+    <div class="controls">
+      <label>Message <input id="v-msg" value="attack at dawn, meet near the east gate" style="width:300px"></label>
+      <label>Cipher <select id="v-mode"><option value="c">Caesar</option><option value="v">Vigenère</option></select></label>
+      <label>Key <input id="v-key" value="3" style="width:90px"></label>
+    </div>
+    <div class="bits" id="v-out" style="margin-top:12px;white-space:pre-wrap"></div>
+    <div class="grid2" style="margin-top:12px">
+      <div><div class="eyebrow">Letter counts in the ciphertext</div><div class="bars" id="v-bars"></div></div>
+      <div><div class="eyebrow">Attack: try every Caesar key</div><div class="bits" id="v-brute" style="max-height:150px;overflow:auto"></div></div>
+    </div>
+    <p class="note" style="margin-top:22px">With Caesar the bars are just the English shape shifted sideways, and the brute-force list shows the message in one line. Vigenère flattens the bars, but once you guess the key length (repeats in the ciphertext give it away), each position is a Caesar cipher again. The fix is the <b>one-time pad</b>: a random key as long as the message, used once. Unbreakable, and impractical, because you must share a key as long as all your messages.</p>
+  </div>
+</section>
+
+<!-- 2 AES -->
+<section id="aes">
+  <div class="eyebrow">Chapter 2 · 2001, still the standard</div>
+  <h2>AES: scrambling a 4×4 grid of bytes, ten times</h2>
+  <p>AES encrypts 16 bytes at a time, arranged as a 4×4 grid. Each <b>round</b> does four things: <b>SubBytes</b> swaps every byte through a fixed lookup table (this breaks any simple maths pattern), <b>ShiftRows</b> slides row <i>r</i> left by <i>r</i>, <b>MixColumns</b> blends each column's four bytes together, and <b>AddRoundKey</b> XORs in a key derived from yours. After ten rounds, every output byte depends on every input byte and every key byte. This is the real AES-128; colours are byte values.</p>
+  <div class="stage">
+    <div class="controls">
+      <label>Plaintext (16 chars) <input id="a-pt" value="meet me at six!!" maxlength="16" style="width:170px"></label>
+      <label>Key (16 chars) <input id="a-key" value="my secret key 42" maxlength="16" style="width:170px"></label>
+    </div>
+    <div class="aes" style="margin-top:14px">
+      <div><div class="eyebrow">State</div><div class="grid4" id="a-grid"></div></div>
+      <div style="flex:1;min-width:240px"><div class="caption" id="a-cap"></div><div class="bits" id="a-hex"></div></div>
+    </div>
+    <div class="controls"><button id="a-prev">← Back</button><button class="primary" id="a-next">Next →</button><button id="a-play">▶ Play</button><button id="a-end">Skip to end</button></div>
+    <p class="note" style="margin-top:12px" id="a-aval"></p>
+  </div>
+</section>
+
+<!-- 3 HASH -->
+<section id="hash">
+  <div class="eyebrow">Chapter 3 · fingerprints</div>
+  <h2>Hashes: one character changes everything</h2>
+  <p>A hash like <b>SHA-256</b> turns any input into a 256-bit fingerprint. It has no key and can't be reversed; it's used to check integrity, to make the fingerprints in your SSH key, and inside every signature. The property that matters is the <b>avalanche effect</b>: change one character and about half the output bits flip. This uses your browser's real SHA-256.</p>
+  <div class="stage">
+    <div class="controls"><label>Input A <input id="h-a" value="pay alice $100" style="width:200px"></label><label>Input B <input id="h-b" value="pay alice $900" style="width:200px"></label></div>
+    <div class="hex" id="h-out" style="margin-top:12px"></div>
+  </div>
+</section>
+
+<!-- 4 RSA -->
+<section id="rsa">
+  <div class="eyebrow">Chapter 4 · 1977, the first public-key system</div>
+  <h2>RSA: easy to multiply, hard to factor</h2>
+  <p>Pick two secret primes <code>p</code> and <code>q</code> and publish <code>n = p × q</code>. Encrypting is <code>c = mᵉ mod n</code>. Decrypting needs <code>d</code>, which you can only compute if you know <code>(p−1)(q−1)</code>, which means knowing <code>p</code> and <code>q</code>. So RSA is only as strong as <b>factoring n</b> is hard. Real keys use 2048- or 3072-bit <code>n</code> (about 900 digits).</p>
+  <div class="stage">
+    <div class="controls">
+      <label>p <select id="r-p"></select></label><label>q <select id="r-q"></select></label>
+      <label>message m (number) <input id="r-m" type="number" value="42" style="width:90px"></label>
+    </div>
+    <div class="bits" id="r-out" style="margin-top:12px;white-space:pre-wrap"></div>
+  </div>
+</section>
+
+<!-- 5 LATTICE -->
+<section id="lattice">
+  <div class="eyebrow">Chapter 5 · why the future needs a new hard problem</div>
+  <h2>Lattices: the closest-point problem</h2>
+  <p>RSA, Diffie-Hellman and elliptic curves all fall to <b>Shor's algorithm</b> on a large quantum computer. The main replacement is built on <b>lattices</b>: a lattice is a grid of points you get by adding whole-number multiples of a few <b>basis</b> vectors. The same lattice can be described by a <span style="color:var(--green)">good basis</span> (short, nearly square vectors) or a <span style="color:var(--red)">bad basis</span> (long, nearly parallel ones). Both generate exactly the same points.</p>
+  <p><b>Click anywhere</b> to drop a target. With each basis, the simple method (Babai rounding: write the target in basis coordinates, round them to whole numbers) guesses the nearest lattice point. The good basis finds it; the bad basis usually lands somewhere far away (try points away from the centre).</p>
+  <div class="stage">
+    <canvas id="l-can" width="900" height="460" style="cursor:crosshair"></canvas>
+    <div class="caption" id="l-cap">Click the grid to place a target point.</div>
+    <div class="legend"><span><i style="background:var(--green)"></i>good basis and its guess</span><span><i style="background:var(--red)"></i>bad basis and its guess</span><span><i style="background:var(--amber)"></i>your target</span></div>
+  </div>
+  <p class="note">In 2 dimensions you can see the answer. Real schemes use lattices with <b>hundreds of dimensions</b>. The private key is a good basis; the public key is a bad one. Turning a bad basis into a good one is believed to be hard even for quantum computers: the best known attacks take about 2¹⁶⁰ or more operations at the sizes in use.</p>
+</section>
+
+<!-- 6 LWE -->
+<section id="lwe">
+  <div class="eyebrow">Chapter 6 · 2005, Regev</div>
+  <h2>Learning with errors: equations with a little noise</h2>
+  <p>Lattice encryption in practice uses <b>learning with errors</b> (LWE). Take a secret vector <code>s</code>. Publish many random rows <code>a</code> and, for each, <code>b = a·s + e (mod q)</code>, where <code>e</code> is a <b>tiny random error</b>. Without the errors, anyone could solve for <code>s</code> with school algebra (Gaussian elimination). With them, recovering <code>s</code> is a closest-point problem on a lattice.</p>
+  <p>To encrypt one bit, add up a random handful of the published rows, and add <code>q/2</code> if the bit is 1. The owner of <code>s</code> subtracts <code>u·s</code>; what's left is the bit's <code>0</code> or <code>q/2</code> plus a small total error, so they round to the nearer one.</p>
+  <div class="stage">
+    <div class="controls">
+      <label>noise size |e| ≤ <input id="w-e" type="range" min="0" max="8" value="1" style="vertical-align:middle"> <b id="w-ev">1</b></label>
+      <button id="w-new">New keys</button><button class="primary" id="w-0">Encrypt 0</button><button class="primary" id="w-1">Encrypt 1</button><button id="w-many">Encrypt 1,000 random bits</button>
+    </div>
+    <div class="grid2" style="margin-top:14px">
+      <div><div class="eyebrow">Public key: rows a and b = a·s + e (mod 97)</div><div id="w-key" style="overflow:auto"></div></div>
+      <div>
+        <div class="eyebrow">Decrypting: where v − u·s lands on the clock of 97</div>
+        <canvas id="w-can" width="440" height="260"></canvas>
+        <div class="caption" id="w-cap"></div>
+      </div>
+    </div>
+    <div class="bits" id="w-eve" style="white-space:pre-wrap;margin-top:8px"></div>
+  </div>
+</section>
+
+<!-- 7 ML-KEM -->
+<section id="mlkem">
+  <div class="eyebrow">Chapter 7 · 2024, the new standard</div>
+  <h2>ML-KEM (Kyber): LWE made fast</h2>
+  <p>The demo above is real LWE, just tiny. <b>ML-KEM</b> (FIPS 203, formerly CRYSTALS-Kyber) is the same idea with three changes that make it practical:</p>
+  <div class="grid2">
+    <div class="card"><h3>Polynomials instead of numbers</h3><p style="font-size:14px;color:var(--muted);margin:0">Each entry is a polynomial with 256 coefficients (mod <code>x²⁵⁶+1</code>, mod <code>q = 3329</code>). One polynomial packs 256 numbers, and multiplying them is fast with a number-theoretic transform. This is "module-LWE".</p></div>
+    <div class="card"><h3>A key, not a bit</h3><p style="font-size:14px;color:var(--muted);margin:0">It's a <b>key encapsulation mechanism</b>: it encrypts 256 random bits at once, which both sides hash into a 32-byte shared key, the same job X25519 does in scene 4 of part 1.</p></div>
+    <div class="card"><h3>Sizes (ML-KEM-768)</h3><p style="font-size:14px;color:var(--muted);margin:0">Public key 1,184 bytes, ciphertext 1,088 bytes. Compare X25519: 32 bytes each. Bigger, but still fast: a handshake takes well under a millisecond.</p></div>
+    <div class="card"><h3>Already in use</h3><p style="font-size:14px;color:var(--muted);margin:0">OpenSSH's default key exchange is <code>mlkem768x25519-sha256</code>: both run and their secrets are combined, so the connection is safe if either one holds. Chrome, Firefox, Cloudflare and Signal do the same.</p></div>
+  </div>
+  <p class="note" style="margin-top:16px">Why now, before quantum computers exist? <b>Harvest now, decrypt later</b>: traffic recorded today could be decrypted in ten years. Signatures are less urgent (a forged signature only matters while it's checked), so <b>ML-DSA</b> (FIPS 204, lattice) and <b>SLH-DSA</b> (FIPS 205, built only from hashes) are rolling out more slowly.</p>
+</section>
+
+<!-- 8 COMPARE -->
+<section id="compare">
+  <div class="eyebrow">Chapter 8</div>
+  <h2>Cheat sheet</h2>
+  <table class="cmp">
+    <tr><th>Algorithm</th><th>Kind</th><th>Rests on</th><th>Typical size</th><th>Large quantum computer</th></tr>
+    <tr><td>Caesar, Vigenère</td><td>Symmetric (historic)</td><td>Nothing: letter patterns leak</td><td>-</td><td style="color:var(--red)">Broken by hand</td></tr>
+    <tr><td>AES-256, ChaCha20</td><td>Symmetric</td><td>Confusion and diffusion, decades of analysis</td><td>32-byte key</td><td style="color:var(--green)">Safe (Grover halves the bits: 256 → 128)</td></tr>
+    <tr><td>SHA-256, SHA-3</td><td>Hash</td><td>No known shortcuts</td><td>32-byte output</td><td style="color:var(--green)">Safe</td></tr>
+    <tr><td>RSA-3072</td><td>Encryption, signatures</td><td>Factoring</td><td>384-byte key</td><td style="color:var(--red)">Broken (Shor)</td></tr>
+    <tr><td>X25519, Ed25519</td><td>Key exchange, signatures</td><td>Elliptic-curve discrete log</td><td>32-byte key, 64-byte signature</td><td style="color:var(--red)">Broken (Shor)</td></tr>
+    <tr><td>ML-KEM-768</td><td>Key exchange</td><td>Module-LWE (lattices)</td><td>1,184-byte key</td><td style="color:var(--green)">Believed safe</td></tr>
+    <tr><td>ML-DSA-65</td><td>Signatures</td><td>Module-LWE / SIS (lattices)</td><td>1,952-byte key, 3,309-byte signature</td><td style="color:var(--green)">Believed safe</td></tr>
+    <tr><td>SLH-DSA</td><td>Signatures</td><td>Only hash functions</td><td>32-byte key, ~8–30 KB signature</td><td style="color:var(--green)">Believed safe</td></tr>
+  </table>
+</section>
+
+<footer>
+  Go deeper: FIPS 197 (AES), FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) · Oded Regev, "On lattices, learning with errors" (2005) ·
+  <a href="https://cryptopals.com" target="_blank" rel="noopener">Cryptopals</a> (break real ciphers yourself).<br>
+  Toy parameters are for learning only. Never use them, or home-made crypto, for real secrets.
+</footer>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const esc = s => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const modpow = (b, e, m) => { let r = 1n; b = ((BigInt(b) % m) + m) % m; e = BigInt(e); while (e > 0n) { if (e & 1n) r = r * b % m; b = b * b % m; e >>= 1n; } return r; };
+const mod = (a, m) => ((a % m) + m) % m;
+const randInt = n => Math.floor(Math.random() * n);
+
+/* ---------- 1 Caesar / Vigenère ---------- */
+const ENGLISH = 'etaoinshrdlcumwfgypbvkjxqz';
+function shiftText(text, shifts) { let j = 0; return [...text.toLowerCase()].map(ch => { const c = ch.charCodeAt(0) - 97; if (c < 0 || c > 25) return ch; return String.fromCharCode(97 + mod(c + shifts[j++ % shifts.length], 26)); }).join(''); }
+function classical() {
+  const msg = $('v-msg').value, mode = $('v-mode').value, raw = $('v-key').value.trim();
+  let shifts;
+  if (mode === 'c') shifts = [mod(parseInt(raw, 10) || 0, 26)];
+  else { shifts = [...raw.toLowerCase()].filter(ch => ch >= 'a' && ch <= 'z').map(ch => ch.charCodeAt(0) - 97); if (!shifts.length) shifts = [0]; }
+  const ct = shiftText(msg, shifts);
+  $('v-out').innerHTML = `plain   <span class="m">${esc(msg.toLowerCase())}</span>\nkey     <span class="k">${mode === 'c' ? 'shift every letter by ' + shifts[0] : esc(raw) + ' → shifts ' + shifts.join(',') + ' repeating'}</span>\ncipher  <span class="c">${esc(ct)}</span>`;
+  const counts = Array(26).fill(0); for (const ch of ct) { const c = ch.charCodeAt(0) - 97; if (c >= 0 && c < 26) counts[c]++; }
+  const max = Math.max(1, ...counts);
+  $('v-bars').innerHTML = counts.map((n, i) => `<div style="height:${n / max * 100}%" title="${String.fromCharCode(97 + i)}: ${n}"><span>${String.fromCharCode(97 + i)}</span></div>`).join('');
+  // score each Caesar guess by how English its letters look
+  const score = t => [...t].reduce((s, ch) => { const i = ENGLISH.indexOf(ch); return s + (i < 0 ? 0 : 26 - i); }, 0);
+  const tries = Array.from({length: 26}, (_, k) => ({k, t: shiftText(ct, [26 - k]).slice(0, 40)}));
+  const best = tries.reduce((a, b) => score(b.t) > score(a.t) ? b : a);
+  $('v-brute').innerHTML = tries.map(x => `<span style="color:${x === best ? 'var(--green)' : 'var(--muted)'}">key ${String(x.k).padStart(2)}  ${esc(x.t)}${x === best ? '   ← most English-looking' : ''}</span>`).join('\n');
+}
+['v-msg', 'v-mode', 'v-key'].forEach(id => $(id).oninput = classical);
+$('v-mode').onchange = () => { $('v-key').value = $('v-mode').value === 'c' ? '3' : 'lemon'; classical(); };
+classical();
+
+/* ---------- 2 AES-128 (FIPS 197) ---------- */
+const xt = a => ((a << 1) ^ (a & 0x80 ? 0x1b : 0)) & 0xff;
+const SBOX = new Uint8Array(256);
+{ // build the S-box: multiplicative inverse in GF(2^8), then the affine transform
+  const rotl = (x, s) => ((x << s) | (x >> (8 - s))) & 0xff;
+  let p = 1, q = 1;
+  do {
+    p = p ^ xt(p);                                       // p *= 3
+    q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 0xff; if (q & 0x80) q ^= 0x09;  // q /= 3
+    SBOX[p] = q ^ rotl(q, 1) ^ rotl(q, 2) ^ rotl(q, 3) ^ rotl(q, 4) ^ 0x63;
+  } while (p !== 1);
+  SBOX[0] = 0x63;
+}
+function expandKey(key) {
+  const w = [...key]; let rcon = 1;
+  for (let i = 16; i < 176; i += 4) {
+    let t = w.slice(i - 4, i);
+    if (i % 16 === 0) { t = [SBOX[t[1]] ^ rcon, SBOX[t[2]], SBOX[t[3]], SBOX[t[0]]]; rcon = xt(rcon); }
+    for (let j = 0; j < 4; j++) w[i + j] = w[i - 16 + j] ^ t[j];
+  }
+  return w;
+}
+// state is 16 bytes, column-major (byte r + 4c), the same order as the input
+function aesSteps(pt, key) {
+  const rk = expandKey(key), steps = [];
+  let s = [...pt];
+  const add = r => { s = s.map((v, i) => v ^ rk[16 * r + i]); };
+  const sub = () => { s = s.map(v => SBOX[v]); };
+  const shift = () => { s = s.map((_, i) => { const r = i % 4, c = i >> 2; return s[r + 4 * ((c + r) % 4)]; }); };
+  const mix = () => { const o = []; for (let c = 0; c < 4; c++) { const [a0, a1, a2, a3] = s.slice(4 * c, 4 * c + 4); o.push(xt(a0) ^ xt(a1) ^ a1 ^ a2 ^ a3, a0 ^ xt(a1) ^ xt(a2) ^ a2 ^ a3, a0 ^ a1 ^ xt(a2) ^ xt(a3) ^ a3, xt(a0) ^ a0 ^ a1 ^ a2 ^ xt(a3)); } s = o; };
+  const rec = (name, text) => steps.push({name, text, s: [...s]});
+  rec('Plaintext', 'Your 16 bytes, written into the grid column by column.');
+  add(0); rec('Round 0 · AddRoundKey', 'XOR with the first round key (your key itself).');
+  for (let r = 1; r <= 10; r++) {
+    sub(); rec(`Round ${r} · SubBytes`, 'Every byte goes through the S-box lookup table. This is the only non-linear step, and what stops algebra attacks.');
+    shift(); rec(`Round ${r} · ShiftRows`, 'Row 0 stays, row 1 slides left by 1, row 2 by 2, row 3 by 3, so each column now holds bytes from four different columns.');
+    if (r < 10) { mix(); rec(`Round ${r} · MixColumns`, 'Each column is multiplied by a fixed matrix: every output byte now depends on all four bytes of its column.'); }
+    add(r); rec(`Round ${r} · AddRoundKey`, r < 10 ? `XOR with round key ${r}, derived from your key.` : 'Round 10 skips MixColumns. This grid is the ciphertext.');
+  }
+  return steps;
+}
+const hex = a => a.map(v => v.toString(16).padStart(2, '0')).join('');
+const bytes16 = t => { const b = new TextEncoder().encode(t).slice(0, 16), o = new Array(16).fill(0x20); b.forEach((v, i) => o[i] = v); return o; };
+let aSteps = [], ai = 0, aPlaying = false;
+function aesDraw() {
+  const st = aSteps[ai], prev = aSteps[ai - 1];
+  $('a-grid').innerHTML = [0, 1, 2, 3].flatMap(r => [0, 1, 2, 3].map(c => { const i = r + 4 * c, v = st.s[i]; return `<div class="${prev && prev.s[i] !== v ? 'chg' : ''}" style="background:hsl(${v * 1.4},55%,${55 + (v % 5) * 4}%)">${v.toString(16).padStart(2, '0')}</div>`; })).join('');
+  $('a-cap').innerHTML = `<span class="mono" style="color:var(--muted)">${ai + 1}/${aSteps.length}</span> · <b>${st.name}</b><br>${st.text}`;
+  $('a-hex').textContent = hex(st.s);
+  $('a-prev').disabled = ai === 0; $('a-next').disabled = ai === aSteps.length - 1;
+}
+function aesRun() {
+  const pt = bytes16($('a-pt').value), key = bytes16($('a-key').value);
+  aSteps = aesSteps(pt, key); ai = Math.min(ai, aSteps.length - 1); aesDraw();
+  const flipped = [...pt]; flipped[0] ^= 1;
+  const c1 = aSteps.at(-1).s, c2 = aesSteps(flipped, key).at(-1).s;
+  const diff = c1.reduce((n, v, i) => n + [...(v ^ c2[i]).toString(2)].filter(b => b === '1').length, 0);
+  $('a-aval').innerHTML = `<b>Avalanche:</b> flip a single bit of the plaintext (the last bit of the first character) and <b>${diff} of the 128</b> ciphertext bits change. Half is ideal: the two outputs look completely unrelated.`;
+}
+$('a-pt').oninput = $('a-key').oninput = aesRun;
+$('a-next').onclick = () => { ai++; aesDraw(); }; $('a-prev').onclick = () => { ai--; aesDraw(); };
+$('a-end').onclick = () => { ai = aSteps.length - 1; aesDraw(); };
+$('a-play').onclick = async () => { if (aPlaying) { aPlaying = false; return; } aPlaying = true; $('a-play').textContent = '⏸ Pause'; if (ai >= aSteps.length - 1) ai = 0; while (aPlaying && ai < aSteps.length - 1) { ai++; aesDraw(); await sleep(650); } aPlaying = false; $('a-play').textContent = '▶ Play'; };
+aesRun();
+
+/* ---------- 3 SHA-256 avalanche ---------- */
+async function sha(t) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))]; }
+async function hashes() {
+  if (!crypto.subtle) { $('h-out').textContent = 'Your browser only allows SHA-256 on https or localhost pages.'; return; }
+  const [a, b] = await Promise.all([sha($('h-a').value), sha($('h-b').value)]);
+  const ha = hex(a), hb = hex(b), mark = (x, y) => [...x].map((ch, i) => ch === y[i] ? ch : `<span class="d">${ch}</span>`).join('');
+  const bits = a.reduce((n, v, i) => n + [...(v ^ b[i]).toString(2)].filter(x => x === '1').length, 0);
+  $('h-out').innerHTML = `A → ${mark(ha, hb)}<br>B → ${mark(hb, ha)}<br><br><b>${bits} of 256 bits differ</b> (${Math.round(bits / 2.56)}%). Red hex digits are the ones that changed.`;
+}
+$('h-a').oninput = $('h-b').oninput = hashes; hashes();
+
+/* ---------- 4 RSA ---------- */
+const PRIMES = [11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 1009, 2003, 4001, 7919];
+const gcd = (a, b) => b ? gcd(b, a % b) : a;
+function modinv(a, m) { let [r0, r1, t0, t1] = [m, mod(a, m), 0n, 1n]; while (r1) { const q = r0 / r1; [r0, r1] = [r1, r0 - q * r1]; [t0, t1] = [t1, t0 - q * t1]; } return mod(t0, m); }
+function rsaKeys(p, q) {
+  const n = p * q, phi = (p - 1n) * (q - 1n);
+  const e = [65537n, 257n, 17n, 5n, 3n, 7n, 11n, 13n].find(e => e < phi && gcd(e, phi) === 1n);
+  return {n, phi, e, d: modinv(e, phi)};
+}
+function rsa() {
+  const p = BigInt($('r-p').value), q = BigInt($('r-q').value);
+  if (p === q) { $('r-out').textContent = 'Pick two different primes.'; return; }
+  const {n, phi, e, d} = rsaKeys(p, q), m = mod(BigInt($('r-m').value || 0), n);
+  const c = modpow(m, e, n), back = modpow(c, d, n), sig = modpow(m, d, n);
+  let tries = 0, f = 0n; for (let x = 2n; x * x <= n; x++) { tries++; if (n % x === 0n) { f = x; break; } }
+  $('r-out').innerHTML =
+`<span class="k">private</span>  p = ${p}, q = ${q}, φ = (p−1)(q−1) = ${phi}, d = e⁻¹ mod φ = <b>${d}</b>
+<span style="color:var(--blue)">public</span>   n = p·q = <b>${n}</b>, e = ${e}
+
+encrypt  c = mᵉ mod n = ${m}^${e} mod ${n} = <span class="c"><b>${c}</b></span>
+decrypt  m = cᵈ mod n = ${c}^${d} mod ${n} = <b>${back}</b> ${back === m ? '✓' : ''}${m !== BigInt($('r-m').value || 0) ? `   (m was reduced mod n: messages must be smaller than n)` : ''}
+sign     s = mᵈ mod n = ${sig};   verify: sᵉ mod n = ${modpow(sig, e, n)} ${modpow(sig, e, n) === m ? '✓ matches m' : ''}
+
+<span style="color:var(--red)">Eve</span> factors n by trial division: ${tries} tries → ${f} × ${n / f}, so she can compute d herself.
+At real size (617 digits) the best known method would take longer than the age of the universe; Shor's algorithm on a big quantum computer would take hours.`;
+}
+for (const id of ['r-p', 'r-q']) $(id).innerHTML = PRIMES.map(p => `<option>${p}</option>`).join('');
+$('r-p').value = '61'; $('r-q').value = '53';
+['r-p', 'r-q', 'r-m'].forEach(id => $(id).oninput = rsa); rsa();
+
+/* ---------- 5 lattice CVP ---------- */
+const LC = $('l-can'), lx = LC.getContext('2d'), LW = 900, LH = 460, O = [LW / 2, LH / 2];
+const G1 = [46, 8], G2 = [10, 50];                    // good basis
+const B1 = [3 * G1[0] + 2 * G2[0], 3 * G1[1] + 2 * G2[1]], B2 = [4 * G1[0] + 3 * G2[0], 4 * G1[1] + 3 * G2[1]];  // det 1: same lattice
+const latPts = []; for (let i = -30; i <= 30; i++) for (let j = -30; j <= 30; j++) { const x = O[0] + i * G1[0] + j * G2[0], y = O[1] - (i * G1[1] + j * G2[1]); if (x > -20 && x < LW + 20 && y > -20 && y < LH + 20) latPts.push([x, y]); }
+function babai(t, b1, b2) {                            // write t in basis coordinates, round them
+  const v = [t[0] - O[0], O[1] - t[1]], det = b1[0] * b2[1] - b2[0] * b1[1];
+  const c1 = Math.round((v[0] * b2[1] - b2[0] * v[1]) / det), c2 = Math.round((b1[0] * v[1] - v[0] * b1[1]) / det);
+  return [O[0] + c1 * b1[0] + c2 * b2[0], O[1] - (c1 * b1[1] + c2 * b2[1])];
+}
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+let target = null;
+function arrow(v, color) { lx.strokeStyle = color; lx.lineWidth = 3; lx.beginPath(); lx.moveTo(O[0], O[1]); lx.lineTo(O[0] + v[0], O[1] - v[1]); lx.stroke(); }
+function latDraw() {
+  lx.clearRect(0, 0, LW, LH);
+  lx.fillStyle = css('--muted'); latPts.forEach(p => { lx.beginPath(); lx.arc(p[0], p[1], 2.4, 0, 7); lx.fill(); });
+  arrow(G1, css('--green')); arrow(G2, css('--green')); arrow(B1, css('--red')); arrow(B2, css('--red'));
+  lx.font = '12px ui-monospace'; lx.fillStyle = css('--green'); lx.fillText('good basis', O[0] + 14, O[1] + 18); lx.fillStyle = css('--red'); lx.fillText('bad basis', O[0] + B2[0] - 20, O[1] - B2[1] - 8);
+  if (!target) return;
+  const g = babai(target, G1, G2), b = babai(target, B1, B2), best = latPts.reduce((a, p) => dist(p, target) < dist(a, target) ? p : a);
+  const line = (p, c) => { lx.strokeStyle = c; lx.lineWidth = 2; lx.setLineDash([5, 4]); lx.beginPath(); lx.moveTo(target[0], target[1]); lx.lineTo(p[0], p[1]); lx.stroke(); lx.setLineDash([]); lx.fillStyle = c; lx.beginPath(); lx.arc(p[0], p[1], 7, 0, 7); lx.fill(); };
+  line(b, css('--red')); line(g, css('--green'));
+  lx.fillStyle = css('--amber'); lx.beginPath(); lx.arc(target[0], target[1], 6, 0, 7); lx.fill();
+  const off = (p, q) => p[0] < -10 || p[0] > LW + 10 || p[1] < -10 || p[1] > LH + 10;
+  $('l-cap').innerHTML = `Good basis guess: <b style="color:var(--green)">${dist(g, target).toFixed(0)} px away</b>${dist(g, best) < 1 ? ' (the true closest point ✓)' : ' (close; rounding is approximate)'}. Bad basis guess: <b style="color:var(--red)">${dist(b, target).toFixed(0)} px away</b>${off(b) ? ', off the screen' : ''}. Both guesses are lattice points; only the basis differs.`;
+}
+LC.onclick = ev => { const r = LC.getBoundingClientRect(); target = [(ev.clientX - r.left) * LW / r.width, (ev.clientY - r.top) * LH / r.height]; latDraw(); };
+latDraw();
+
+/* ---------- 6 LWE (Regev), q = 97 ---------- */
+const Q = 97, N = 6, M = 14;
+let lwe;
+const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+function lweKeys(E) {
+  const s = Array.from({length: N}, () => randInt(Q));
+  const A = Array.from({length: M}, () => Array.from({length: N}, () => randInt(Q)));
+  const e = A.map(() => randInt(2 * E + 1) - E);
+  return {s, A, e, b: A.map((a, i) => mod(dot(a, s) + e[i], Q)), E};
+}
+function lweEnc(k, bit) {
+  const pick = k.A.map(() => Math.random() < .5);
+  const u = Array(N).fill(0).map((_, j) => mod(k.A.reduce((t, a, i) => t + (pick[i] ? a[j] : 0), 0), Q));
+  const v = mod(k.b.reduce((t, b, i) => t + (pick[i] ? b : 0), 0) + bit * Math.floor(Q / 2), Q);
+  return {u, v, pick};
+}
+function lweDec(k, ct) { const d = mod(ct.v - dot(ct.u, k.s), Q); return {d, bit: Math.min(d, Q - d) < Math.abs(d - Math.floor(Q / 2)) ? 0 : 1}; }
+// Eve: Gaussian elimination mod Q on the public rows; exact only when there is no noise
+function gaussSolve(A, b) {
+  const rows = A.map((a, i) => [...a, b[i]]); let r = 0;
+  for (let c = 0; c < N && r < rows.length; c++) {
+    const p = rows.findIndex((row, i) => i >= r && row[c] % Q !== 0); if (p < 0) continue;
+    [rows[r], rows[p]] = [rows[p], rows[r]];
+    const inv = Number(modpow(rows[r][c], Q - 2, BigInt(Q))); rows[r] = rows[r].map(v => mod(v * inv, Q));
+    rows.forEach((row, i) => { if (i !== r && row[c]) { const f = row[c]; rows[i] = row.map((v, j) => mod(v - f * rows[r][j], Q)); } });
+    r++;
+  }
+  return rows.slice(0, N).map(row => row[N]);
+}
+function lweKeyView(pick) {
+  const k = lwe;
+  $('w-key').innerHTML = `<table class="tbl"><tr>${Array.from({length: N}, (_, j) => `<td style="color:var(--muted)">a${j + 1}</td>`).join('')}<td class="b">b</td><td class="e" title="secret">(e)</td></tr>` +
+    k.A.map((a, i) => `<tr style="${pick && pick[i] ? 'background:#1c2b20' : ''}">${a.map(v => `<td>${v}</td>`).join('')}<td class="b">${k.b[i]}</td><td class="e">${k.e[i] > 0 ? '+' : ''}${k.e[i]}</td></tr>`).join('') +
+    `</table><div class="mono" style="font-size:12px;margin-top:6px"><span class="k" style="color:var(--violet)">secret s = [${k.s.join(', ')}]</span> · <span style="color:var(--red)">(e) is secret too, shown for learning</span>${pick ? '<br><span style="color:var(--green)">highlighted rows were added up for the last encryption</span>' : ''}</div>`;
+  const guess = gaussSolve(k.A, k.b), ok = guess.every((v, i) => v === k.s[i]);
+  $('w-eve').innerHTML = `<span style="color:var(--red)">Eve</span> solves the public equations with Gaussian elimination: s = [${guess.join(', ')}] → ${ok ? '<b style="color:var(--red)">correct: with no noise, LWE is just algebra and the key is broken</b>' : '<b style="color:var(--green)">wrong: the small errors get multiplied and mixed during elimination, and the answer is garbage</b>'}`;
+}
+function clock(d, bit, ok) {
+  const c = $('w-can'), x = c.getContext('2d'), cx = 220, cy = 130, R = 100;
+  x.clearRect(0, 0, 440, 260);
+  const at = v => [cx + R * Math.sin(2 * Math.PI * v / Q), cy - R * Math.cos(2 * Math.PI * v / Q)];
+  const zone = (from, to, col) => { x.strokeStyle = col; x.lineWidth = 14; x.globalAlpha = .25; x.beginPath(); x.arc(cx, cy, R, 2 * Math.PI * from / Q - Math.PI / 2, 2 * Math.PI * to / Q - Math.PI / 2); x.stroke(); x.globalAlpha = 1; };
+  zone(-Q / 4, Q / 4, css('--blue')); zone(Q / 4, 3 * Q / 4, css('--violet'));
+  x.strokeStyle = css('--line'); x.lineWidth = 1; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.stroke();
+  x.font = '12px ui-monospace'; x.fillStyle = css('--blue'); x.fillText('0 → bit 0', cx - 30, cy - R - 14); x.fillStyle = css('--violet'); x.fillText('48 → bit 1', cx - 34, cy + R + 24);
+  if (d == null) return;
+  const [px, py] = at(d); x.fillStyle = ok ? css('--green') : css('--red'); x.beginPath(); x.arc(px, py, 8, 0, 7); x.fill();
+  x.fillStyle = css('--text'); x.fillText(String(d), px + 12, py + 4);
+}
+function lweNew() { lwe = lweKeys(+$('w-e').value); lweKeyView(); clock(null); $('w-cap').textContent = 'Encrypt a bit to see where it lands.'; }
+function lweOne(bit) {
+  const ct = lweEnc(lwe, bit), {d, bit: got} = lweDec(lwe, ct), noise = ct.pick.reduce((t, p, i) => t + (p ? lwe.e[i] : 0), 0);
+  lweKeyView(ct.pick); clock(d, bit, got === bit);
+  $('w-cap').innerHTML = `Ciphertext: u = [${ct.u.join(', ')}], v = ${ct.v}. Decrypt: v − u·s = <b>${d}</b> = ${bit ? '48' : '0'} + total error ${noise}. Nearer ${got ? '48' : '0'} → bit <b>${got}</b> ${got === bit ? '<span style="color:var(--green)">✓ correct</span>' : '<span style="color:var(--red)">✗ wrong: the errors added up past a quarter of the clock</span>'}`;
+}
+function lweMany() {
+  let wrong = 0; for (let i = 0; i < 1000; i++) { const b = randInt(2); if (lweDec(lwe, lweEnc(lwe, b)).bit !== b) wrong++; }
+  $('w-cap').innerHTML = `1,000 random bits: <b>${wrong ? wrong + ' decrypted wrong' : 'all decrypted correctly'}</b>. ${lwe.E === 0 ? 'No noise always decrypts, but Eve breaks it (below).' : wrong ? 'Too much noise: errors from up to 14 rows can reach past 24 (a quarter of 97). Real schemes pick parameters so this is less likely than 1 in 2¹³⁸.' : 'The noise is big enough to stop Eve and small enough to always decrypt: that balance is the whole design.'}`;
+}
+$('w-e').oninput = () => { $('w-ev').textContent = $('w-e').value; lweNew(); };
+$('w-new').onclick = lweNew; $('w-0').onclick = () => lweOne(0); $('w-1').onclick = () => lweOne(1); $('w-many').onclick = lweMany;
+lweNew();
+
+/* ---------- self-check (runs on load; see the console) ---------- */
+(function selfCheck() {
+  const fromHex = h => h.match(/../g).map(x => parseInt(x, 16));
+  const aes = hex(aesSteps(fromHex('00112233445566778899aabbccddeeff'), fromHex('000102030405060708090a0b0c0d0e0f')).at(-1).s);
+  console.assert(aes === '69c4e0d86a7b0430d8cdb78070b4c55a', 'AES-128 FIPS-197 vector', aes);
+  const k = rsaKeys(61n, 53n); console.assert(modpow(modpow(65n, k.e, k.n), k.d, k.n) === 65n, 'RSA round trip');
+  const quiet = lweKeys(1); for (let i = 0; i < 300; i++) { const b = i & 1; console.assert(lweDec(quiet, lweEnc(quiet, b)).bit === b, 'LWE decrypts at noise 1'); }
+  const clean = lweKeys(0); console.assert(gaussSolve(clean.A, clean.b).every((v, i) => v === clean.s[i]), 'Gauss recovers s without noise');
+  console.assert(shiftText(shiftText('hello', [3]), [23]) === 'hello', 'Caesar round trip');
+  console.log('crypto-explained self-check done');
+})();
+</script>
+</body>
+</html>

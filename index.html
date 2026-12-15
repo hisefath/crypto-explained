@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How encryption works: from secret keys to the SSH handshake</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<div class="eyebrow">An animated explainer</div>
+<h1>How encryption works<span>.</span></h1>
+<p class="lead">From one shared secret, to a key pair, to agreeing on a secret in public, to everything that happens when you run <code>git push</code> over SSH. Each scene steps forward with <b>Next</b>, or plays on its own.</p>
+<nav class="toc">
+  <a href="#symmetric">1 · Symmetric</a><a href="#asymmetric">2 · Asymmetric</a><a href="#signatures">3 · Signatures</a>
+  <a href="#dh">4 · Diffie-Hellman</a><a href="#curve">5 · Elliptic curves</a><a href="#ssh">6 · The SSH handshake</a><a href="#why">7 · Why both</a><a href="algorithms.html" style="color:var(--green);border-color:#30442d">More algorithms →</a>
+</nav>
+
+<!-- 1 SYMMETRIC -->
+<section id="symmetric">
+  <div class="eyebrow">Scene 1</div>
+  <h2>Symmetric encryption: one key, two copies</h2>
+  <p>Alice and Bob hold <b>the same secret key</b>. Alice uses it to scramble a message; Bob uses the same key to unscramble it. Eve, listening on the wire, sees only noise. It's fast (AES and ChaCha20 encrypt gigabytes a second), but it has one big problem: <b>how did they share the key in the first place?</b></p>
+  <div class="stage" id="s1"></div>
+  <div class="stage">
+    <div class="eyebrow">Try it: XOR, the core idea</div>
+    <p style="font-size:14px;color:var(--muted)">Real ciphers are more elaborate, but at heart they mix each bit of the message with a key stream. XOR flips a message bit wherever the key bit is 1, and doing it again with the same key flips it back.</p>
+    <div class="controls"><label>Message <input id="x-msg" value="hi bob" maxlength="12"></label><label>Key <input id="x-key" value="k3y!" maxlength="12"></label></div>
+    <div class="bits" id="x-out" style="margin-top:12px"></div>
+  </div>
+</section>
+
+<!-- 2 ASYMMETRIC -->
+<section id="asymmetric">
+  <div class="eyebrow">Scene 2</div>
+  <h2>Asymmetric encryption: a lock anyone can close</h2>
+  <p>Bob makes a <b>key pair</b>. The <span style="color:var(--blue)">public key</span> is like an open padlock he hands out to everyone. The <span style="color:var(--red)">private key</span> is the only thing that opens it, and it never leaves Bob. Anyone can lock a box for Bob; only Bob can open it. No shared secret needed, but it's slow: hundreds to thousands of times slower than symmetric encryption.</p>
+  <div class="stage" id="s2"></div>
+</section>
+
+<!-- 3 SIGNATURES -->
+<section id="signatures">
+  <div class="eyebrow">Scene 3</div>
+  <h2>Signatures: the same pair, used backwards</h2>
+  <p>Signing proves <b>who sent</b> something. Alice runs the message through her <span style="color:var(--red)">private key</span> to make a signature. Anyone with her <span style="color:var(--blue)">public key</span> can check it, but nobody can forge one without the private key. This is how GitHub knows a push is really from you, and how your Mac knows it's really talking to GitHub.</p>
+  <div class="stage" id="s3"></div>
+</section>
+
+<!-- 4 DH -->
+<section id="dh">
+  <div class="eyebrow">Scene 4</div>
+  <h2>Diffie-Hellman: agreeing on a secret in public</h2>
+  <p>How do two strangers end up with a shared symmetric key when everything they send can be overheard? The classic picture uses paint: mixing is easy, <b>unmixing is practically impossible</b>.</p>
+  <div class="stage">
+    <div class="paint" id="paint"></div>
+    <div class="caption" id="paint-cap"></div>
+    <div class="controls"><button id="paint-prev">← Back</button><button class="primary" id="paint-next">Next →</button><button id="paint-reset">Reset</button></div>
+  </div>
+  <p>The same trick with numbers, on a clock that wraps at a prime <code>p</code>. Exponentiation is the "mixing". Pick your own secrets:</p>
+  <div class="stage">
+    <div class="controls">
+      <label>prime p <select id="dh-p"><option>23</option><option>47</option><option>97</option><option selected>467</option></select></label>
+      <label>base g <input id="dh-g" type="number" value="2" style="width:70px"></label>
+      <label style="color:var(--amber)">Alice's secret a <input id="dh-a" type="number" value="153" style="width:80px"></label>
+      <label style="color:var(--violet)">Bob's secret b <input id="dh-b" type="number" value="197" style="width:80px"></label>
+    </div>
+    <div class="bits" id="dh-out" style="margin-top:14px;white-space:pre-wrap"></div>
+    <p class="note" style="margin-top:12px">Eve sees <code>p</code>, <code>g</code>, <code>A</code> and <code>B</code>. To get the secret she needs <code>a</code>: "which power of g gives A on this clock?" With p = 467 she can try them all in a blink. Real systems use numbers around 2²⁵⁵, where trying them all would outlast the universe. That's the <b>discrete logarithm problem</b>.</p>
+  </div>
+</section>
+
+<!-- 5 CURVE -->
+<section id="curve">
+  <div class="eyebrow">Scene 5</div>
+  <h2>Elliptic curves: why you can't "divide by B"</h2>
+  <p>Modern keys (Ed25519, X25519) do the same trick with points on a curve. "Adding" two points means: draw a line through them, find where it hits the curve a third time, flip it across the x-axis. "<code>k × B</code>" means adding B to itself k times. Watch the points jump around: there is no pattern to walk backwards along.</p>
+  <div class="grid2">
+    <div class="stage" style="margin:0"><div class="eyebrow">Over real numbers: the geometry</div><canvas id="c-real" width="480" height="360"></canvas><div class="caption" id="c-real-cap"></div></div>
+    <div class="stage" style="margin:0"><div class="eyebrow">Over a prime field (mod 97): what crypto uses</div><canvas id="c-field" width="480" height="360"></canvas><div class="caption" id="c-field-cap"></div></div>
+  </div>
+  <div class="controls"><button class="primary" id="c-play">▶ Play k × B</button><button id="c-step">Step +B</button><button id="c-reset">Reset</button></div>
+  <p class="note">Forwards is fast: to get 1,000,000 × B you double (B, 2B, 4B, 8B…) about 20 times, not add a million times. Backwards has no shortcut. On the right-hand clock, consecutive multiples land all over the place. At the real size (about 2²⁵⁵ points) finding <code>k</code> takes around 2¹²⁸ steps.</p>
+</section>
+
+<!-- 6 SSH -->
+<section id="ssh">
+  <div class="eyebrow">Scene 6</div>
+  <h2>The SSH handshake: what happens on <code>git push</code></h2>
+  <p>Everything above, combined. Your Mac (client) and GitHub (server) agree on a session key with Diffie-Hellman, GitHub proves its identity with a signature, then you prove yours with a signature. Only then does git send your commits, all encrypted with fast symmetric crypto.</p>
+  <div class="stage">
+    <div class="seq" id="seq">
+      <div class="lane"><b>💻 Your Mac</b>ssh client</div>
+      <div class="msgs" id="seq-msgs"></div>
+      <div class="lane"><b>🐙 GitHub</b>sshd, port 22</div>
+    </div>
+    <div class="legend"><span><i style="background:var(--amber)"></i>plain text on the wire</span><span><i style="background:var(--blue)"></i>public values (safe to see)</span><span><i style="background:var(--violet)"></i>happens locally, never sent</span><span><i style="background:var(--green)"></i>encrypted</span></div>
+    <div class="caption" id="seq-cap"></div>
+    <div class="controls"><button id="seq-prev">← Back</button><button class="primary" id="seq-next">Next →</button><button id="seq-play">▶ Play all</button><button id="seq-reset">Reset</button></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>What Eve on the network learns</h3><p style="font-size:14px;color:var(--muted);margin:0">That you connected to github.com, roughly when and how much data. Not your commits, not which account, not your key: the public-key offer in step 9 is already encrypted.</p></div>
+    <div class="card"><h3>What a fake "GitHub" can't do</h3><p style="font-size:14px;color:var(--muted);margin:0">Sign the handshake with GitHub's real host key. Your Mac compares the key with <code>~/.ssh/known_hosts</code> and aborts with "REMOTE HOST IDENTIFICATION HAS CHANGED" if it doesn't match.</p></div>
+  </div>
+</section>
+
+<!-- 7 WHY -->
+<section id="why">
+  <div class="eyebrow">Scene 7</div>
+  <h2>Why every protocol uses both</h2>
+  <table class="cmp">
+    <tr><th></th><th>Symmetric (AES, ChaCha20)</th><th>Asymmetric (X25519, Ed25519, RSA)</th></tr>
+    <tr><td>Keys</td><td>One shared secret</td><td>A public / private pair</td></tr>
+    <tr><td>Speed</td><td>Very fast: bulk data</td><td>Slow: small values only</td></tr>
+    <tr><td>Problem it solves</td><td>Keeping data secret</td><td>Agreeing on a key; proving identity</td></tr>
+    <tr><td>Weakness alone</td><td>How do you share the key?</td><td>Too slow for real traffic</td></tr>
+    <tr><td>In SSH</td><td>Encrypts every byte after NEWKEYS</td><td>Key exchange, host key, your user key</td></tr>
+  </table>
+  <p><b>The recipe used by SSH, TLS (HTTPS), Signal and WireGuard:</b> use asymmetric crypto for a few milliseconds to agree on a fresh symmetric key and check identities, then switch to symmetric crypto for everything else. Throw the session key away when you disconnect, so old recordings stay unreadable (forward secrecy).</p>
+  <p class="note">Quantum note: a large quantum computer could solve the discrete log problem (Shor's algorithm). Newer OpenSSH already mixes a post-quantum key exchange (ML-KEM / sntrup761) with X25519, so even recorded traffic stays safe. Symmetric ciphers only need longer keys.</p>
+</section>
+
+<footer>
+  Go deeper: <a href="https://tls13.xargs.org" target="_blank" rel="noopener">The Illustrated TLS 1.3 Connection</a> (every byte of a real handshake) ·
+  <a href="https://curves.xargs.org/" target="_blank" rel="noopener">The Animated Elliptic Curve</a> ·
+  <a href="https://github.com/systemslibrarian/crypto-lab-diffie-hellman-mitm" target="_blank" rel="noopener">Diffie-Hellman MITM lab</a> ·
+  RFC 4253 (SSH transport) and RFC 4252 (SSH authentication).<br>
+  Next: <a href="algorithms.html">a tour of more algorithms, from Caesar to lattices</a>.<br>Static files: no libraries, no network requests.
+</footer>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const chip = (cls, text) => `<span class="chip ${cls}">${text}</span>`;
+
+/* ---------- generic two-actor scene with steps ---------- */
+function scene(root, {left, right, steps}) {
+  root.innerHTML = `
+    <div class="scene">
+      <div class="actor"><div class="face">${left.icon}</div><b>${left.name}</b><div class="keys" data-k="L"></div></div>
+      <div class="wire"><div class="eve">👀 Eve on the wire<span class="seen">sees: nothing yet</span></div><div class="label">the internet</div></div>
+      <div class="actor"><div class="face">${right.icon}</div><b>${right.name}</b><div class="keys" data-k="R"></div></div>
+    </div>
+    <div class="caption"></div>
+    <div class="controls"><button data-a="prev">← Back</button><button class="primary" data-a="next">Next →</button><button data-a="play">▶ Play</button><button data-a="reset">Reset</button></div>`;
+  const wire = root.querySelector('.wire'), cap = root.querySelector('.caption'), seen = root.querySelector('.seen');
+  const keys = {L: root.querySelector('[data-k=L]'), R: root.querySelector('[data-k=R]')};
+  let i = 0, busy = false;
+  const ctx = {
+    keys: (side, html) => { keys[side].innerHTML = html; },
+    seen: t => { seen.textContent = 'sees: ' + t; },
+    async send(dir, cls, text) {
+      const p = el('div', 'packet ' + cls, text); wire.append(p);
+      const w = wire.clientWidth - p.offsetWidth, from = dir === 'R' ? 0 : w, to = dir === 'R' ? w : 0;
+      await p.animate([{transform: `translateX(${from}px)`, opacity: 0}, {opacity: 1, offset: .1}, {opacity: 1, offset: .9}, {transform: `translateX(${to}px)`, opacity: 0}],
+        {duration: reduce ? 10 : 1700, easing: 'ease-in-out'}).finished;
+      p.remove();
+    }
+  };
+  async function show(n) {
+    busy = true;
+    // replay from the start so state is always consistent, but instantly up to n-1
+    ctx.keys('L', ''); ctx.keys('R', ''); ctx.seen('nothing yet');
+    for (let k = 0; k <= n; k++) {
+      const s = steps[k];
+      if (k < n) { s.state && s.state(ctx); continue; }
+      cap.innerHTML = `<span class="mono" style="color:var(--muted)">${k + 1}/${steps.length}</span> · ${s.text}`;
+      s.state && s.state(ctx);
+      s.anim && await s.anim(ctx);
+    }
+    busy = false; buttons();
+  }
+  const btn = a => root.querySelector(`[data-a=${a}]`);
+  const buttons = () => { btn('prev').disabled = busy || i === 0; btn('next').disabled = busy || i === steps.length - 1; btn('play').disabled = busy; };
+  btn('next').onclick = () => { i++; show(i); buttons(); };
+  btn('prev').onclick = () => { i--; show(i); buttons(); };
+  btn('reset').onclick = () => { i = 0; show(0); };
+  btn('play').onclick = async () => { for (i = 0; i < steps.length; i++) { await show(i); await sleep(900); } i = steps.length - 1; buttons(); };
+  show(0);
+}
+
+/* ---------- 1 symmetric ---------- */
+scene($('s1'), {left: {icon: '👩', name: 'Alice'}, right: {icon: '👨', name: 'Bob'}, steps: [
+  {text: 'Alice and Bob each hold <b>a copy of the same key</b>. Somehow they shared it in advance, which is the hard part.', state: c => { c.keys('L', chip('sym', '🔑 K')); c.keys('R', chip('sym', '🔑 K')); }},
+  {text: 'Alice writes <span class="mono" style="color:var(--amber)">"meet at 6"</span> and runs it through the cipher with key K. Out comes ciphertext.', state: c => { c.keys('L', chip('sym', '🔑 K') + chip('', '"meet at 6" → 9f3a…c1')); }},
+  {text: 'The ciphertext crosses the internet. <b>Eve copies it</b> but without K it is indistinguishable from random bytes.', anim: c => c.send('R', 'enc', '🔒 9f3ae07bc1'), state: c => c.seen('9f3ae07bc1… (random noise)')},
+  {text: 'Bob runs the ciphertext through the <b>same cipher with the same key K</b>, backwards. He gets <span class="mono" style="color:var(--amber)">"meet at 6"</span>.', state: c => { c.keys('R', chip('sym', '🔑 K') + chip('', '→ "meet at 6"')); }},
+  {text: 'Fast and simple. The catch: if Alice and Bob have never met, <b>sending K over the wire would let Eve copy it too</b>. Scenes 2 to 4 solve that.', state: c => {}},
+]});
+
+/* XOR lab */
+function xorLab() {
+  const m = $('x-msg').value || ' ', k = $('x-key').value || ' ';
+  const b = n => n.toString(2).padStart(8, '0'), rows = [];
+  const mc = [...m].map(ch => ch.charCodeAt(0) & 255), kc = mc.map((_, i) => k.charCodeAt(i % k.length) & 255), cc = mc.map((v, i) => v ^ kc[i]);
+  const show = (arr, cls) => arr.map(v => `<span class="${cls}">${b(v)}</span>`).join(' ');
+  rows.push(`message  ${show(mc, 'm')}   "${m}"`);
+  rows.push(`key      ${show(kc, 'k')}   (repeats "${k}")`);
+  rows.push(`XOR  =   ${show(cc, 'c')}   ← ciphertext, looks random`);
+  rows.push(`XOR key  ${show(kc, 'k')}`);
+  rows.push(`=        ${show(cc.map((v, i) => v ^ kc[i]), 'm')}   "${m}" again`);
+  $('x-out').innerHTML = rows.join('\n');
+}
+$('x-msg').oninput = $('x-key').oninput = xorLab; xorLab();
+
+/* ---------- 2 asymmetric ---------- */
+scene($('s2'), {left: {icon: '👩', name: 'Alice'}, right: {icon: '👨', name: 'Bob'}, steps: [
+  {text: 'Bob generates a key pair on his own machine: a <span style="color:var(--red)">private key</span> (a random 256-bit number) and the matching <span style="color:var(--blue)">public key</span> derived from it.', state: c => c.keys('R', chip('priv', '🗝 private') + chip('pub', '🔓 public'))},
+  {text: 'Bob publishes the public key. It crosses the wire in the open; <b>Eve copying it is fine</b>. It can only lock, never unlock.', anim: c => c.send('L', 'pub', '🔓 Bob\'s public key'), state: c => { c.keys('L', chip('pub', '🔓 Bob public')); c.seen('Bob\'s public key (harmless)'); }},
+  {text: 'Alice locks her message with <b>Bob\'s public key</b>.', state: c => c.keys('L', chip('pub', '🔓 Bob public') + chip('', '"hi" → 🔒'))},
+  {text: 'The locked message travels. Eve has the public key too, but <b>the public key can\'t open what it locked</b>.', anim: c => c.send('R', 'enc', '🔒 e81d…44'), state: c => c.seen('Bob\'s public key + e81d…44')},
+  {text: 'Only Bob\'s <span style="color:var(--red)">private key</span> opens it. The private key never left his machine. No shared secret was ever needed.', state: c => c.keys('R', chip('priv', '🗝 private') + chip('pub', '🔓 public') + chip('', '→ "hi"'))},
+]});
+
+/* ---------- 3 signatures ---------- */
+scene($('s3'), {left: {icon: '💻', name: 'You'}, right: {icon: '🐙', name: 'GitHub'}, steps: [
+  {text: 'Earlier you uploaded your <span style="color:var(--blue)">public key</span> to GitHub (Settings → SSH keys). Your <span style="color:var(--red)">private key</span> stays in <code>~/.ssh</code>.', state: c => { c.keys('L', chip('priv', '🗝 private')); c.keys('R', chip('pub', '🔓 your public key')); }},
+  {text: 'GitHub sends a challenge: in SSH it\'s this session\'s unique ID, which nobody can predict or reuse.', anim: c => c.send('L', 'pub', 'prove it: sign 7c2e…'), state: c => c.seen('a random challenge')},
+  {text: 'Your Mac signs the challenge with the <span style="color:var(--red)">private key</span>. The signature is 64 bytes that only that key could have produced.', state: c => c.keys('L', chip('priv', '🗝 private') + chip('', 'sig(7c2e…) = a91f…'))},
+  {text: 'The signature crosses the wire. Eve can copy it, but it is <b>useless for any other session</b>.', anim: c => c.send('R', 'pub', '✍ a91f…'), state: c => c.seen('challenge + signature (single use)')},
+  {text: 'GitHub checks the signature with your <span style="color:var(--blue)">public key</span>. It matches, so it must be you. <b>Your private key never crossed the network.</b>', state: c => c.keys('R', chip('pub', '🔓 your public key') + chip('sym', '✓ valid: it\'s you'))},
+]});
+
+/* ---------- 4 paint ---------- */
+const PAINT = [
+  {cap: 'Alice and Bob publicly agree on a common colour: <b style="color:#e8d44d">yellow</b>. Eve sees it too.', pots: {common: '#e8d44d'}},
+  {cap: 'Each picks a <b>secret colour</b> and never shares it: Alice <b style="color:#e0603a">orange-red</b>, Bob <b style="color:#3aa0e0">blue</b>.', pots: {common: '#e8d44d', a: '#e0603a', b: '#3aa0e0'}},
+  {cap: 'Each mixes their secret into the common yellow. Alice gets <b style="color:#e49a42">orange</b>, Bob gets <b style="color:#91c28f">green</b>. These are the public values.', pots: {common: '#e8d44d', a: '#e0603a', b: '#3aa0e0', am: '#e49a42', bm: '#91c28f'}},
+  {cap: 'They <b>swap the mixtures in public</b>. Eve sees yellow, orange and green, but can\'t unmix them to recover a secret colour.', pots: {common: '#e8d44d', a: '#e0603a', b: '#3aa0e0', am: '#e49a42', bm: '#91c28f', swap: true}},
+  {cap: 'Each adds their own secret to the mixture they received. Both end up with the <b style="color:#9b7a4e">same brown</b>: yellow + red + blue. That brown is the shared key. Eve never had all three ingredients.', pots: {common: '#e8d44d', a: '#e0603a', b: '#3aa0e0', am: '#e49a42', bm: '#91c28f', swap: true, final: '#9b7a4e'}},
+];
+let pi = 0;
+function paint() {
+  const s = PAINT[pi].pots, pot = (label, color, who) => `<div class="pot"><div class="blob" style="background:${color || 'transparent'};${color ? '' : 'border-style:dashed'}"></div>${label}<br><span style="color:${who === 'eve' ? 'var(--red)' : 'var(--muted)'}">${who}</span></div>`;
+  $('paint').innerHTML =
+    pot('Alice secret', s.a, 'private') + pot('Alice mix', s.am, 'public') + pot('common', s.common, 'public') +
+    pot('Bob mix', s.bm, 'public') + pot('Bob secret', s.b, 'private') +
+    `<div class="pot" style="flex-basis:100%;display:flex;justify-content:space-around">${pot('Alice: received ' + (s.swap ? 'green' : '…') + ' + her red', s.final, 'shared key')}${pot('Eve has: yellow, orange, green', null, 'eve')}${pot('Bob: received ' + (s.swap ? 'orange' : '…') + ' + his blue', s.final, 'shared key')}</div>`;
+  $('paint-cap').innerHTML = `<span class="mono" style="color:var(--muted)">${pi + 1}/${PAINT.length}</span> · ${PAINT[pi].cap}`;
+  $('paint-prev').disabled = pi === 0; $('paint-next').disabled = pi === PAINT.length - 1;
+}
+$('paint-next').onclick = () => { pi++; paint(); }; $('paint-prev').onclick = () => { pi--; paint(); }; $('paint-reset').onclick = () => { pi = 0; paint(); }; paint();
+
+/* DH numbers */
+const modpow = (b, e, m) => { let r = 1n; b = BigInt(b) % m; e = BigInt(e); while (e > 0n) { if (e & 1n) r = r * b % m; b = b * b % m; e >>= 1n; } return r; };
+function dh() {
+  const p = BigInt($('dh-p').value), g = BigInt($('dh-g').value || 2), a = BigInt($('dh-a').value || 1), b = BigInt($('dh-b').value || 1);
+  const A = modpow(g, a, p), B = modpow(g, b, p), sA = modpow(B, a, p), sB = modpow(A, b, p);
+  let tries = 0, found = null; for (let x = 1n; x < p; x++) { tries++; if (modpow(g, x, p) === A) { found = x; break; } }
+  $('dh-out').innerHTML =
+`<span class="m">Alice</span> sends A = g^a mod p = ${g}^${a} mod ${p} = <b>${A}</b>      <span style="color:var(--blue)">(public)</span>
+<span class="k">Bob</span>   sends B = g^b mod p = ${g}^${b} mod ${p} = <b>${B}</b>      <span style="color:var(--blue)">(public)</span>
+
+<span class="m">Alice</span> computes B^a mod p = ${B}^${a} mod ${p} = <span class="c"><b>${sA}</b></span>
+<span class="k">Bob</span>   computes A^b mod p = ${A}^${b} mod ${p} = <span class="c"><b>${sB}</b></span>   ${sA === sB ? '← the same shared secret ✓' : ''}
+
+Eve brute-forcing a from A: tried ${tries} powers → a ≡ ${found ?? '?'} (works here only because p is tiny)`;
+}
+['dh-p', 'dh-g', 'dh-a', 'dh-b'].forEach(id => $(id).oninput = dh); dh();
+
+/* ---------- 5 elliptic curves ---------- */
+// real curve y² = x³ − 2x + 4 (pretty, smooth); field curve y² = x³ + 7 mod 97 (secp256k1 shape, tiny prime)
+const R = $('c-real'), F = $('c-field'), rc = R.getContext('2d'), fc = F.getContext('2d');
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const ra = -2, rb = 4, P = 97n, FA = 0n, FB = 7n;
+function realAdd(p, q) {
+  if (!p) return q; if (!q) return p;
+  let m;
+  if (Math.abs(p[0] - q[0]) < 1e-9) { if (Math.abs(p[1] + q[1]) < 1e-9) return null; m = (3 * p[0] * p[0] + ra) / (2 * p[1]); }
+  else m = (q[1] - p[1]) / (q[0] - p[0]);
+  const x = m * m - p[0] - q[0]; return [x, m * (p[0] - x) - p[1]];
+}
+const inv = (a, m) => modpow(((a % m) + m) % m, m - 2n, m);
+function fieldAdd(p, q) {
+  if (!p) return q; if (!q) return p;
+  let m;
+  if (p[0] === q[0]) { if ((p[1] + q[1]) % P === 0n) return null; m = (3n * p[0] * p[0] + FA) * inv(2n * p[1], P) % P; }
+  else m = ((q[1] - p[1]) % P + P) * inv(q[0] - p[0], P) % P;
+  const x = ((m * m - p[0] - q[0]) % P + P) % P; return [x, ((m * (p[0] - x) - p[1]) % P + P) % P];
+}
+const rB = [-1, Math.sqrt(-1 + 2 + 4)];
+let fieldPts = []; for (let x = 0n; x < P; x++) for (let y = 0n; y < P; y++) if ((y * y - (x * x * x + FA * x + FB)) % P === 0n) fieldPts.push([x, y]);
+const fB = fieldPts.find(p => p[1] !== 0n);
+let k = 1, rTrail = [rB], fTrail = [fB], playing = false;
+const W = 480, H = 360, rx = x => (x + 4) / 9 * W, ry = y => H / 2 - y / 7 * (H / 2), fx = x => 20 + Number(x) / 97 * (W - 40), fy = y => H - 20 - Number(y) / 97 * (H - 40);
+function drawReal(line) {
+  rc.clearRect(0, 0, W, H); rc.strokeStyle = css('--line'); rc.lineWidth = 1;
+  rc.beginPath(); rc.moveTo(0, H / 2); rc.lineTo(W, H / 2); rc.moveTo(rx(0), 0); rc.lineTo(rx(0), H); rc.stroke();
+  rc.strokeStyle = css('--muted'); rc.lineWidth = 2;
+  for (const s of [1, -1]) { rc.beginPath(); let started = false; for (let px = 0; px <= W; px++) { const x = px / W * 9 - 4, v = x ** 3 + ra * x + rb; if (v < 0) { started = false; continue; } const y = s * Math.sqrt(v); started ? rc.lineTo(px, ry(y)) : rc.moveTo(px, ry(y)); started = true; } rc.stroke(); }
+  if (line) { rc.strokeStyle = css('--amber'); rc.setLineDash([5, 5]); rc.beginPath(); rc.moveTo(rx(line[0][0]), ry(line[0][1])); rc.lineTo(rx(line[1][0]), ry(line[1][1])); rc.stroke(); rc.setLineDash([]); }
+  rTrail.forEach((p, i) => { if (!p || Math.abs(p[1]) > 7.5 || p[0] > 5) return; const last = i === rTrail.length - 1; rc.fillStyle = last ? css('--green') : css('--blue'); rc.globalAlpha = last ? 1 : .35 + .65 * i / rTrail.length; rc.beginPath(); rc.arc(rx(p[0]), ry(p[1]), last ? 6 : 4, 0, 7); rc.fill(); });
+  rc.globalAlpha = 1; rc.fillStyle = css('--text'); rc.font = '12px ui-monospace'; rc.fillText('y² = x³ − 2x + 4', 10, 18);
+  const cur = rTrail[rTrail.length - 1];
+  $('c-real-cap').innerHTML = cur && Math.abs(cur[1]) < 7.5 && cur[0] < 5 ? `<b>${k}B</b> = (${cur[0].toFixed(2)}, ${cur[1].toFixed(2)})` : `<b>${k}B</b> is off the edge of this view: real-number points shoot off to infinity, one reason crypto uses a finite clock instead.`;
+}
+function drawField(link) {
+  fc.clearRect(0, 0, W, H); fc.fillStyle = css('--line'); fieldPts.forEach(p => fc.fillRect(fx(p[0]) - 1.5, fy(p[1]) - 1.5, 3, 3));
+  fc.strokeStyle = css('--amber'); fc.globalAlpha = .5; fc.beginPath(); fTrail.forEach((p, i) => { if (!p) return; i ? fc.lineTo(fx(p[0]), fy(p[1])) : fc.moveTo(fx(p[0]), fy(p[1])); }); fc.stroke(); fc.globalAlpha = 1;
+  fTrail.forEach((p, i) => { if (!p) return; const last = i === fTrail.length - 1; fc.fillStyle = last ? css('--green') : css('--blue'); fc.beginPath(); fc.arc(fx(p[0]), fy(p[1]), last ? 6 : 3.5, 0, 7); fc.fill(); });
+  fc.fillStyle = css('--text'); fc.font = '12px ui-monospace'; fc.fillText(`y² = x³ + 7 (mod 97): ${fieldPts.length} points`, 10, 18);
+  const cur = fTrail[fTrail.length - 1];
+  $('c-field-cap').innerHTML = cur ? `<b>${k}B</b> = (${cur[0]}, ${cur[1]}). Follow the orange path: each +B jumps somewhere unrelated.` : `<b>${k}B</b> = the "point at infinity" (zero): we went all the way round the group and start again.`;
+}
+async function stepCurve(animate = true) {
+  const pr = rTrail[rTrail.length - 1], nr = realAdd(pr, rB);
+  if (animate && pr && nr && !reduce) { drawReal([pr, [nr[0], -nr[1]]]); await sleep(450); }
+  k++; rTrail.push(nr); fTrail.push(fieldAdd(fTrail[fTrail.length - 1], fB));
+  if (rTrail.length > 14) rTrail.shift(); if (fTrail.length > 14) fTrail.shift();
+  drawReal(); drawField();
+}
+function resetCurve() { k = 1; rTrail = [rB]; fTrail = [fB]; drawReal(); drawField(); }
+$('c-step').onclick = () => stepCurve();
+$('c-reset').onclick = resetCurve;
+$('c-play').onclick = async () => { if (playing) { playing = false; return; } playing = true; $('c-play').textContent = '⏸ Pause'; while (playing) { await stepCurve(); await sleep(reduce ? 300 : 700); } $('c-play').textContent = '▶ Play k × B'; };
+resetCurve();
+
+/* ---------- 6 SSH sequence ---------- */
+const SEQ = [
+  {d: 'r', c: 'plain', t: 'TCP connect to github.com:22', cap: 'Your Mac opens a TCP connection to port 22. Nothing is encrypted yet.'},
+  {d: 'b', c: 'plain', t: 'SSH-2.0-OpenSSH_9.x  ⇄  SSH-2.0-babeld', cap: '<b>Version exchange.</b> Each side announces its SSH software, in plain text.'},
+  {d: 'b', c: 'plain', t: 'KEXINIT: algorithms I support', cap: '<b>Algorithm negotiation.</b> Both list what they support (key exchange, host key type, cipher, MAC) and pick the first match, e.g. <code>mlkem768x25519</code> or <code>curve25519-sha256</code>, <code>ssh-ed25519</code>, <code>chacha20-poly1305</code>.'},
+  {d: 'self', c: 'local', t: 'both: make a throwaway key pair for this session only', cap: '<b>Ephemeral keys.</b> Each side picks a fresh random secret (scene 4\'s paint colour) and computes its public value. These exist only for this connection.'},
+  {d: 'r', c: 'pub', t: 'KEX_ECDH_INIT: client ephemeral public', cap: 'Your Mac sends its ephemeral public value. Eve can see it; that\'s fine.'},
+  {d: 'l', c: 'pub', t: 'KEX_ECDH_REPLY: server ephemeral public + HOST KEY + signature', cap: 'GitHub replies with its ephemeral public value, its <b>permanent host public key</b>, and a <b>signature</b> over a hash of everything exchanged so far, made with its host <i>private</i> key.'},
+  {d: 'self', c: 'local', t: 'both: shared secret = DH(mine, theirs) → session keys', cap: 'Both sides combine their own secret with the other\'s public value and get the <b>same shared secret</b>, then derive the symmetric session keys from it. Eve, holding only public values, can\'t.'},
+  {d: 'self', c: 'local', t: 'client: check host key in ~/.ssh/known_hosts + verify signature', cap: '<b>Is this really GitHub?</b> Your Mac checks the host key against <code>known_hosts</code> (first visit: it asks you to confirm the fingerprint) and verifies the signature. An impostor can\'t produce it, so the connection is now authenticated <i>and</i> private.'},
+  {d: 'b', c: 'enc', t: 'NEWKEYS: switch to encryption', cap: '<b>NEWKEYS.</b> From here on every byte is encrypted and integrity-protected with the symmetric session keys (fast ChaCha20-Poly1305 or AES-GCM).'},
+  {d: 'r', c: 'enc', t: 'USERAUTH: "I\'m git, here\'s my public key"', cap: '<b>Now you prove who you are.</b> Your Mac offers your public key (only <code>id_ed25519_github_personal</code>, thanks to <code>IdentitiesOnly</code>). GitHub finds which account it belongs to.'},
+  {d: 'r', c: 'enc', t: 'signature over the session ID (private key)', cap: 'Your Mac signs this session\'s unique ID with your <b>private key</b> (scene 3). The private key stays on your Mac; the signature can\'t be replayed in another session.'},
+  {d: 'l', c: 'enc', t: 'USERAUTH_SUCCESS: hi, you!', cap: 'GitHub verifies the signature with the public key you uploaded. That\'s what <code>ssh -T git@github.com</code> shows: "Hi username! You\'ve successfully authenticated".'},
+  {d: 'b', c: 'enc', t: 'git-receive-pack: your commits ⇄ refs', cap: '<b>Git runs inside the encrypted channel</b>: your Mac sends the commit objects and GitHub updates the branch. When you disconnect, both sides throw away the session keys (forward secrecy).'},
+];
+let si = -1, sPlaying = false;
+const msgs = $('seq-msgs');
+msgs.innerHTML = '<div class="lifeline" style="left:0"></div><div class="lifeline" style="right:0"></div>' +
+  SEQ.map((m, i) => `<div class="msg ${m.c} ${m.d === 'self' ? 'self' : m.d === 'l' ? 'l' : 'r'}" data-i="${i}"><div class="txt">${i + 1}. ${m.t}</div><div class="arrow"${m.d === 'b' ? ' style="background:linear-gradient(90deg,currentColor,currentColor)"' : ''}></div></div>`).join('');
+async function seqShow(n, animate) {
+  msgs.querySelectorAll('.msg').forEach((m, i) => { m.classList.toggle('on', i <= n); m.classList.toggle('now', i === n); });
+  $('seq-cap').innerHTML = n < 0 ? 'Press <b>Next</b> to start the connection.' : `<span class="mono" style="color:var(--muted)">${n + 1}/${SEQ.length}</span> · ${SEQ[n].cap}`;
+  $('seq-prev').disabled = n < 0; $('seq-next').disabled = n >= SEQ.length - 1;
+  if (animate && n >= 0 && SEQ[n].d !== 'self' && !reduce) {
+    const row = msgs.querySelector(`[data-i="${n}"]`), dot = el('div', 'dot'); row.append(dot);
+    const w = row.clientWidth - 12, dirs = SEQ[n].d === 'b' ? [[0, w], [w, 0]] : SEQ[n].d === 'l' ? [[w, 0]] : [[0, w]];
+    for (const [a, b] of dirs) await dot.animate([{left: a + 'px', opacity: 1}, {left: b + 'px', opacity: 1}], {duration: 900, easing: 'ease-in-out'}).finished;
+    dot.remove();
+  }
+}
+$('seq-next').onclick = () => seqShow(++si, true);
+$('seq-prev').onclick = () => seqShow(--si, false);
+$('seq-reset').onclick = () => { sPlaying = false; si = -1; seqShow(si); };
+$('seq-play').onclick = async () => { if (sPlaying) { sPlaying = false; return; } sPlaying = true; $('seq-play').textContent = '⏸ Pause'; if (si >= SEQ.length - 1) si = -1; while (sPlaying && si < SEQ.length - 1) { await seqShow(++si, true); await sleep(1600); } sPlaying = false; $('seq-play').textContent = '▶ Play all'; };
+seqShow(-1);
+</script>
+</body>
+</html>
